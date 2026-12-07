@@ -50,8 +50,8 @@ open_service
 submit POST "$base/trials" examples/dock.json 201
 curl -fsS "$trial/replay" >"$scratch/replay-r1.json"
 curl -fsS "$trial/splits.csv" >"$scratch/r1.csv"
-grep -Fx 'dock-practice,1,L4,1,exchange,bounded,38,122,observed,l4-touch1,observed,l4-leave' "$scratch/r1.csv"
-grep -Fx 'dock-practice,1,L5,1,exchange,unresolved,,,ambiguous,,missing,' "$scratch/r1.csv"
+grep -Fx 'dock-practice,1,L4,1,exchange,bounded,38,122,observed,l4-touch1,observed,l4-leave,absolute' "$scratch/r1.csv"
+grep -Fx 'dock-practice,1,L5,1,exchange,unresolved,,,ambiguous,,missing,,' "$scratch/r1.csv"
 submit PUT "$trial/marks" examples/camera-shift.json 200
 submit PUT "$trial/marks" examples/camera-shift.json 409
 submit POST "$trial/signals" examples/late-frame.json 200
@@ -63,3 +63,12 @@ curl -fsS "$trial/replay" >"$scratch/replay-r3.json"
 curl -fsS "$trial/splits.csv" >"$scratch/r3.csv"
 diff -u examples/dock-r3.csv "$scratch/r3.csv"
 cat "$scratch/r3.csv"
+
+submit POST "$base/trials" examples/offset-practice.json 201
+curl -fsS "$base/trials/offset-practice/replay" >"$scratch/offset-replay.json"
+grep -F '"time":{"lo_ms":29978,"hi_ms":30042},"offset":{"id":"field-clock","delta":{"lo_ms":-20,"hi_ms":40}}' "$scratch/offset-replay.json"
+curl -fsS "$base/trials/offset-practice/splits.csv" >"$scratch/offset.csv"
+grep -Fx 'offset-practice,1,L4,1,swim,bounded,28976,29044,observed,horn,observed,l4-touch1,absolute' "$scratch/offset.csv"
+grep -Fx 'offset-practice,1,L4,1,exchange,bounded,38,122,observed,l4-touch1,observed,l4-leave,shared_offset' "$scratch/offset.csv"
+grep -Fx 'offset-practice,1,L4,2,swim,bounded,30078,30162,observed,l4-leave,observed,l4-touch2,shared_offset' "$scratch/offset.csv"
+cat "$scratch/offset.csv"

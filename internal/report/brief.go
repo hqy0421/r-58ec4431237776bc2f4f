@@ -98,7 +98,7 @@ func WriteCalibrationCSV(w io.Writer, brief Brief) error {
 		"trial", "revision", "source", "kind", "mode", "native_uncertainty_radius",
 		"first_observed", "last_observed", "first_anchor", "last_anchor",
 		"reference_milliseconds_per_native_tick", "observations", "mapped",
-		"uncalibrated", "outside_calibration", "widest_mapped_ms",
+		"uncalibrated", "outside_calibration", "widest_mapped_ms", "offset",
 	}
 	out := csv.NewWriter(w)
 	if err := out.Write(header); err != nil {
@@ -119,7 +119,7 @@ func WriteCalibrationCSV(w io.Writer, brief Brief) error {
 			intText(source.Source.RawRadius), maybeInt(source.FirstSample), maybeInt(source.LastSample),
 			firstAnchor, lastAnchor, rate, countText(source.Counts.Total), countText(source.Counts.Mapped),
 			countText(source.Counts.Uncalibrated), countText(source.Counts.Outside),
-			maybeInt(source.Counts.Widest),
+			maybeInt(source.Counts.Widest), source.Source.Offset,
 		}); err != nil {
 			return err
 		}

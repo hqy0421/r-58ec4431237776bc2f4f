@@ -38,3 +38,32 @@ func TestProjectionRoundsOutward(t *testing.T) {
 		}
 	})
 }
+
+func TestProjectionIncludesSharedOffset(t *testing.T) {
+	model := New(domain.Trial{
+		Sources: []domain.Source{
+			{ID: "deck", Kind: domain.Timer, Offset: "field-clock"},
+			{ID: "v", Kind: domain.Video, Offset: "field-clock"},
+			{ID: "raw", Kind: domain.Video},
+		},
+		Offsets: []domain.Offset{{ID: "field-clock", Delta: domain.Bounds{Lo: -20, Hi: 40}}},
+		Marks: []domain.Mark{
+			{ID: "begin", Source: "v", Ref: domain.Bounds{}},
+			{ID: "end", Source: "v", Raw: 100, Ref: domain.Bounds{Lo: 100, Hi: 100}},
+		},
+	})
+	o := model.Project(domain.Signal{Source: "v", Raw: 50})
+	if o.Time == nil || *o.Time != (domain.Bounds{Lo: 30, Hi: 90}) || o.Status != "mapped" {
+		t.Fatalf("absolute range must include the shared offset: %#v", o)
+	}
+	if o.Offset == nil || o.Offset.ID != "field-clock" || o.Offset.Delta != (domain.Bounds{Lo: -20, Hi: 40}) {
+		t.Fatalf("observation must echo the offset it includes: %#v", o)
+	}
+	s := model.Project(domain.Signal{Source: "deck", Raw: 10})
+	if s.Time == nil || *s.Time != (domain.Bounds{Lo: -10, Hi: 50}) || s.Offset == nil {
+		t.Fatalf("the timer can share the same offset: %#v", s)
+	}
+	if u := model.Project(domain.Signal{Source: "raw", Raw: 50}); u.Offset != nil || u.Time != nil {
+		t.Fatalf("unmapped observations carry no offset: %#v", u)
+	}
+}

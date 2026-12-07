@@ -17,6 +17,7 @@ function measurementRow(split, kind, measurement, inspect) {
     kind,
     labelStatus(measurement.status),
     bounds(measurement.duration),
+    measurement.basis ? labelStatus(measurement.basis) : null,
     pickControl(measurement.from, inspect),
     pickControl(measurement.to, inspect),
   ];
@@ -51,7 +52,7 @@ export function writeOverview(nodes, snapshot, inspect) {
     }
   }
   nodes.splits.replaceChildren(table(
-    ["Lane", "Leg", "Measure", "Status", "Time range", "From", "To"],
+    ["Lane", "Leg", "Measure", "Status", "Time range", "Basis", "From", "To"],
     splits, "Native splits", "This trial has no split rows.",
   ));
 }

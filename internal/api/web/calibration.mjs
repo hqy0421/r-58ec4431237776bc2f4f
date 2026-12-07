@@ -11,6 +11,7 @@ function calibrationDetails(row) {
   const entries = [
     ["Source type", row.source.kind],
     ["Clock relationship", labelStatus(row.mode)],
+    ["Shared offset", row.offset ? `${row.offset.id} · ${bounds(row.offset.delta)}` : null],
     ["Native sample range", nativeRange(row.first_sample, row.last_sample)],
     ["Native uncertainty radius", row.source.raw_radius],
     ["Mapped signals", `${row.counts.mapped} of ${row.counts.total}`],

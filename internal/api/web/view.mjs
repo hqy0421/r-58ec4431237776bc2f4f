@@ -84,6 +84,7 @@ export function bounds(interval) {
 
 export function labelStatus(status) {
   return ({
+    absolute: "Absolute range",
     awaiting_marks: "Awaiting marks",
     bounded: "Bounded",
     ambiguous: "Ambiguous",
@@ -95,6 +96,7 @@ export function labelStatus(status) {
     order_uncertain: "Order uncertain",
     outside_calibration: "Outside calibration",
     reference: "Reference clock",
+    shared_offset: "Shared offset",
     uncalibrated: "Missing marks",
     unresolved: "Unresolved",
   })[status] || status;

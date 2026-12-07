@@ -32,10 +32,19 @@ type Bounds struct {
 	Hi int64 `json:"hi_ms"`
 }
 
+// An Offset is a fixed shift of the reference frame, declared once and shared
+// by every source that references it. Absolute ranges include it; an interval
+// cancels it only when both endpoints reference the same offset.
+type Offset struct {
+	ID    string `json:"id"`
+	Delta Bounds `json:"delta"`
+}
+
 type Source struct {
 	ID        string     `json:"id"`
 	Kind      SourceKind `json:"kind"`
 	RawRadius int64      `json:"raw_radius"`
+	Offset    string     `json:"offset,omitempty"`
 }
 
 type Mark struct {
@@ -68,6 +77,7 @@ type Trial struct {
 	Revision uint64   `json:"revision,omitempty"`
 	Sources  []Source `json:"sources"`
 	Lanes    []Lane   `json:"lanes"`
+	Offsets  []Offset `json:"offsets,omitempty"`
 	Marks    []Mark   `json:"marks"`
 	Signals  []Signal `json:"signals"`
 }
@@ -82,19 +92,33 @@ func invalid(message string, v ...any) error {
 
 func coordinate(n int64) bool { return n >= 0 && n <= MaxCoordinate }
 
+// A shift may move the reference frame in either direction.
+func shift(n int64) bool { return n >= -MaxCoordinate && n <= MaxCoordinate }
+
 func (t Trial) Validate() error {
 	if !ValidID(t.ID) {
 		return invalid("bad trial id")
 	}
 	if len(t.Sources) < 1 || len(t.Sources) > 32 || len(t.Lanes) < 1 || len(t.Lanes) > 32 ||
-		len(t.Signals) > 10_000 || len(t.Marks) > 64 {
-		return invalid("source, lane, signal or mark count out of range")
+		len(t.Signals) > 10_000 || len(t.Marks) > 64 || len(t.Offsets) > 32 {
+		return invalid("source, lane, signal, mark or offset count out of range")
+	}
+	offsets := make(map[string]bool)
+	for _, offset := range t.Offsets {
+		if offsets[offset.ID] || !ValidID(offset.ID) || !shift(offset.Delta.Lo) || !shift(offset.Delta.Hi) ||
+			offset.Delta.Lo > offset.Delta.Hi {
+			return invalid("bad or duplicate offset %q", offset.ID)
+		}
+		offsets[offset.ID] = true
 	}
 	sources := make(map[string]SourceKind)
 	timerCount := 0
 	for _, source := range t.Sources {
 		if sources[source.ID] != "" || !ValidID(source.ID) || source.RawRadius < 0 || source.RawRadius > 1000 {
 			return invalid("bad or duplicate source %q", source.ID)
+		}
+		if source.Offset != "" && !offsets[source.Offset] {
+			return invalid("source %q references unknown offset %q", source.ID, source.Offset)
 		}
 		switch source.Kind {
 		case Timer:

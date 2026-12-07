@@ -18,6 +18,7 @@ type AnchorSpacing struct {
 
 type SourceAssessment struct {
 	Source      domain.Source    `json:"source"`
+	Offset      *domain.Offset   `json:"offset,omitempty"`
 	Marks       []domain.Mark    `json:"marks"`
 	Mode        string           `json:"mode"`
 	Spacing     *AnchorSpacing   `json:"spacing,omitempty"`
@@ -46,6 +47,11 @@ func AssessSources(trial domain.Trial, observations []Observation) []SourceAsses
 	for _, source := range trial.Sources {
 		marks := append([]domain.Mark{}, model.marks[source.ID]...)
 		row := SourceAssessment{Source: source, Marks: marks, Mode: mode(source, len(marks))}
+		if source.Offset != "" {
+			if offset, ok := model.offsets[source.Offset]; ok {
+				row.Offset = &offset
+			}
+		}
 		if row.Mode == "interpolated" {
 			row.Spacing = anchorSpacing(marks[0], marks[1])
 		}

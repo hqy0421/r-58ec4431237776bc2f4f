@@ -90,6 +90,53 @@ func TestDockPractice(t *testing.T) {
 	}
 }
 
+func TestSharedOffsetTrial(t *testing.T) {
+	handler := reopen(t, t.TempDir())
+	request(t, handler, http.MethodPost, "/trials", fixture(t, "offset-practice.json"), 201)
+	var review report.Review
+	raw := request(t, handler, http.MethodGet, "/trials/offset-practice/replay", nil, 200)
+	if err := json.Unmarshal(raw, &review); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range review.Replay.Observations {
+		if o.Signal.ID == "l4-touch1" {
+			if o.Time == nil || *o.Time != (domain.Bounds{Lo: 29978, Hi: 30042}) ||
+				o.Offset == nil || o.Offset.ID != "field-clock" {
+				t.Fatalf("replay absolute range must include the shared offset: %#v", o)
+			}
+		}
+	}
+	if len(review.Splits) != 2 {
+		t.Fatalf("unexpected splits: %#v", review.Splits)
+	}
+	if swim := review.Splits[0].Swim; swim.Basis != "absolute" ||
+		swim.Time == nil || *swim.Time != (domain.Bounds{Lo: 28976, Hi: 29044}) {
+		t.Fatalf("unshared start keeps absolute boundaries: %#v", swim)
+	}
+	if gap := review.Splits[0].Exchange; gap == nil || gap.Basis != "shared_offset" ||
+		gap.Time == nil || *gap.Time != (domain.Bounds{Lo: 38, Hi: 122}) {
+		t.Fatalf("shared offset must cancel in the exchange: %#v", gap)
+	}
+	if leg := review.Splits[1].Swim; leg.Basis != "shared_offset" ||
+		leg.Time == nil || *leg.Time != (domain.Bounds{Lo: 30078, Hi: 30162}) {
+		t.Fatalf("shared offset must cancel in the second leg: %#v", leg)
+	}
+	csv := request(t, handler, http.MethodGet, "/trials/offset-practice/splits.csv", nil, 200)
+	if !bytes.Contains(csv, []byte("exchange,bounded,38,122,observed,l4-touch1,observed,l4-leave,shared_offset")) {
+		t.Fatalf("CSV must record the measurement basis:\n%s", csv)
+	}
+	var stored domain.Trial
+	raw = request(t, handler, http.MethodGet, "/trials/offset-practice", nil, 200)
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Offsets) != 1 || stored.Sources[1].Offset != "field-clock" {
+		t.Fatalf("stored trial must keep the offset declarations: %#v", stored.Sources)
+	}
+	broken := bytes.Replace(fixture(t, "offset-practice.json"), []byte(`"field-clock"`), []byte(`"other-clock"`), 1)
+	request(t, handler, http.MethodPost, "/trials", broken, 400)
+}
+
 func TestInvalidBatchKeepsSnapshot(t *testing.T) {
 	handler := reopen(t, t.TempDir())
 	before := request(t, handler, http.MethodPost, "/trials", fixture(t, "dock.json"), 201)

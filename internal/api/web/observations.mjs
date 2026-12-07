@@ -123,6 +123,7 @@ export class ObservationsView {
         ["Source", signal.source],
         ["Lane", signal.lane ?? "Reference start"],
         ["Reference interval", bounds(time)],
+        ["Shared offset", item.offset ? `${item.offset.id} · ${bounds(item.offset.delta)}` : null],
         ["Clock status", labelStatus(item.status)],
         ["Calibration marks", item.marks?.join(", ") || "—"],
       ]),

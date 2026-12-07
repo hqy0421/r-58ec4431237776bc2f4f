@@ -9,6 +9,7 @@ import (
 type Observation struct {
 	Signal domain.Signal  `json:"signal"`
 	Time   *domain.Bounds `json:"time,omitempty"`
+	Offset *domain.Offset `json:"offset,omitempty"`
 	Marks  []string       `json:"marks,omitempty"`
 	Status string         `json:"status"`
 }
@@ -16,6 +17,7 @@ type Observation struct {
 type Model struct {
 	sources map[string]domain.Source
 	marks   map[string][]domain.Mark
+	offsets map[string]domain.Offset
 }
 
 // New uses a validated trial and keeps the original signal coordinates intact.
@@ -23,9 +25,13 @@ func New(t domain.Trial) Model {
 	m := Model{
 		sources: make(map[string]domain.Source),
 		marks:   make(map[string][]domain.Mark),
+		offsets: make(map[string]domain.Offset),
 	}
 	for _, src := range t.Sources {
 		m.sources[src.ID] = src
+	}
+	for _, offset := range t.Offsets {
+		m.offsets[offset.ID] = offset
 	}
 	for _, mark := range t.Marks {
 		m.marks[mark.Source] = append(m.marks[mark.Source], mark)
@@ -46,7 +52,7 @@ func (m Model) Project(signal domain.Signal) Observation {
 		// The timer is already in reference milliseconds.
 		o.Time = &domain.Bounds{Lo: rawLo, Hi: rawHi}
 		o.Status = "mapped"
-		return o
+		return m.applyOffset(source, o)
 	}
 	pair := m.marks[signal.Source]
 	for _, mark := range pair {
@@ -67,6 +73,21 @@ func (m Model) Project(signal domain.Signal) Observation {
 		Hi: interpolate(a.Ref.Hi, b.Ref.Hi, rawHi-a.Raw, width, true),
 	}
 	o.Status = "mapped"
+	return m.applyOffset(source, o)
+}
+
+// applyOffset widens the mapped range into the absolute range shown in replay:
+// it includes the fixed offset declared for the source's reference frame.
+func (m Model) applyOffset(source domain.Source, o Observation) Observation {
+	if source.Offset == "" {
+		return o
+	}
+	offset, ok := m.offsets[source.Offset]
+	if !ok {
+		return o
+	}
+	o.Time = &domain.Bounds{Lo: o.Time.Lo + offset.Delta.Lo, Hi: o.Time.Hi + offset.Delta.Hi}
+	o.Offset = &offset
 	return o
 }
 

@@ -5,13 +5,23 @@ import (
 	"io"
 	"strconv"
 
+	"relayclock/internal/clock"
 	"relayclock/internal/domain"
 	"relayclock/internal/exchange"
+)
+
+// Basis values record which convention produced a measurement interval.
+const (
+	// BasisAbsolute keeps the boundaries implied by the absolute ranges.
+	BasisAbsolute = "absolute"
+	// BasisSharedOffset cancels the fixed offset both endpoints reference.
+	BasisSharedOffset = "shared_offset"
 )
 
 type Measurement struct {
 	Status string         `json:"status"`
 	Time   *domain.Bounds `json:"duration,omitempty"`
+	Basis  string         `json:"basis,omitempty"`
 	From   exchange.Pick  `json:"from"`
 	To     exchange.Pick  `json:"to"`
 }
@@ -30,9 +40,9 @@ type Review struct {
 
 func Assemble(replay exchange.Replay) Review {
 	result := Review{Replay: replay, Splits: make([]Split, 0, len(replay.Boundaries))}
-	times := make(map[string]*domain.Bounds)
+	observations := make(map[string]clock.Observation)
 	for _, observation := range replay.Observations {
-		times[observation.Signal.ID] = observation.Time
+		observations[observation.Signal.ID] = observation
 	}
 	starts := make(map[string]exchange.Pick)
 	for _, b := range replay.Boundaries {
@@ -42,10 +52,10 @@ func Assemble(replay exchange.Replay) Review {
 		}
 		split := Split{
 			Lane: b.Lane, Leg: b.Leg,
-			Swim: difference(times, from, b.Touch, false),
+			Swim: difference(observations, from, b.Touch, false),
 		}
 		if b.Leave != nil {
-			gap := difference(times, b.Touch, *b.Leave, true)
+			gap := difference(observations, b.Touch, *b.Leave, true)
 			split.Exchange = &gap
 			starts[b.Lane] = *b.Leave
 		}
@@ -54,13 +64,24 @@ func Assemble(replay exchange.Replay) Review {
 	return result
 }
 
-func difference(times map[string]*domain.Bounds, from, to exchange.Pick, signed bool) Measurement {
+func difference(observations map[string]clock.Observation, from, to exchange.Pick, signed bool) Measurement {
 	m := Measurement{Status: "unresolved", From: from, To: to}
-	a, b := times[from.Signal], times[to.Signal]
-	if a == nil || b == nil {
+	a, okA := observations[from.Signal]
+	b, okB := observations[to.Signal]
+	if !okA || !okB || a.Time == nil || b.Time == nil {
 		return m
 	}
-	lo, hi := b.Lo-a.Hi, b.Hi-a.Lo
+	alo, ahi, blo, bhi := a.Time.Lo, a.Time.Hi, b.Time.Lo, b.Time.Hi
+	if a.Offset != nil && b.Offset != nil && a.Offset.ID == b.Offset.ID {
+		// Both ends shift together, so the shared fixed offset cancels.
+		delta := a.Offset.Delta
+		alo, ahi = alo-delta.Lo, ahi-delta.Hi
+		blo, bhi = blo-delta.Lo, bhi-delta.Hi
+		m.Basis = BasisSharedOffset
+	} else {
+		m.Basis = BasisAbsolute
+	}
+	lo, hi := blo-ahi, bhi-alo
 	m.Status = "bounded"
 	if !signed && hi < 0 {
 		m.Status = "order_conflict"
@@ -78,7 +99,7 @@ func WriteCSV(w io.Writer, review Review) error {
 	out := csv.NewWriter(w)
 	if err := out.Write([]string{
 		"trial", "revision", "lane", "leg", "kind", "status", "lower_ms", "upper_ms",
-		"from_status", "from_signal", "to_status", "to_signal",
+		"from_status", "from_signal", "to_status", "to_signal", "basis",
 	}); err != nil {
 		return err
 	}
@@ -92,7 +113,7 @@ func WriteCSV(w io.Writer, review Review) error {
 			return out.Write([]string{
 				review.Replay.Trial, strconv.FormatUint(review.Replay.Revision, 10),
 				split.Lane, strconv.Itoa(split.Leg), kind, m.Status, lo, hi,
-				m.From.Status, m.From.Signal, m.To.Status, m.To.Signal,
+				m.From.Status, m.From.Signal, m.To.Status, m.To.Signal, m.Basis,
 			})
 		}
 		if err := write("swim", split.Swim); err != nil {
